@@ -845,6 +845,14 @@ def test_top_k_truncates():
     assert len(index.search("检索", 2)) == 2
 
 
+def test_close_scores_keep_higher_score_first():
+    """分数接近时不得因四舍五入并同分而被 chunk_id 挤掉 Top-K。"""
+    index = BM25Index()
+    index.build([_chunk(f"a{i}", "检索 " * 100) for i in range(5)] + [_chunk("z", "检索 " * 101)])
+    results = index.search("检索", 5)
+    assert results[0][0].chunk_id == "z"
+
+
 async def test_sql_retriever_reads_database(session_factory):
     async with session_factory() as session:
         doc = Document(filename="guide.txt", ext="txt", size_bytes=10, char_count=10, chunk_count=2)
@@ -960,7 +968,7 @@ class BM25Index:
                 denom = freq + self.k1 * (1 - self.b + self.b * length / (self._avgdl or 1.0))
                 score += idf * freq * (self.k1 + 1) / denom
             if score > 0:
-                scored.append((index, round(score, 4)))
+                scored.append((index, score))
         scored.sort(key=lambda item: (-item[1], self._chunks[item[0]].chunk_id))
         return [(self._chunks[index], score) for index, score in scored[:top_k]]
 
@@ -1010,7 +1018,7 @@ class SqlBM25Retriever:
 .\venv\Scripts\python -m pytest tests\test_bm25.py -v
 ```
 
-预期：`6 passed`。
+预期：`7 passed`。
 
 - [ ] **Step 5: 提交**
 
