@@ -341,9 +341,40 @@ git commit -m "feat(multi-agent-research): 后端骨架与配置"
 
 - [ ] **Step 1: 写失败测试**
 
-在 `backend/tests/conftest.py` 末尾追加（`import pytest_asyncio`、`from app import database`、`from app.config import settings` 三条 import 移到文件顶部）：
+把 `backend/tests/conftest.py` 改为下列完整内容（新增的 `import app.database` 必须放在隔离 try/finally 块**之内**，`from app import database` / `from app.config import settings` 放在块**之后**，否则会在 dotenv 屏蔽生效前构造生产单例）：
 
 ```python
+import os
+from unittest.mock import patch
+
+import pytest_asyncio
+from pydantic_settings.sources import DotEnvSettingsSource
+
+_ENV_KEYS = (
+    "DEEPSEEK_API_KEY",
+    "DEEPSEEK_BASE_URL",
+    "DEEPSEEK_MODEL",
+    "CHUNK_SIZE",
+    "CHUNK_OVERLAP",
+    "RESEARCH_TOP_K",
+    "MAX_UPLOAD_MB",
+    "LLM_TIMEOUT",
+    "DATABASE_URL",
+)
+
+_saved_env = {key: os.environ.pop(key) for key in _ENV_KEYS if key in os.environ}
+try:
+    # 屏蔽 dotenv 读取，使生产单例以纯默认值构造，不受本地 .env 影响
+    with patch.object(DotEnvSettingsSource, "_read_env_files", return_value={}):
+        import app.config  # noqa: F401
+        import app.database  # noqa: F401
+finally:
+    os.environ.update(_saved_env)
+
+from app import database  # noqa: E402
+from app.config import settings  # noqa: E402
+
+
 @pytest_asyncio.fixture
 async def session_factory(tmp_path, monkeypatch):
     url = f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}"
@@ -453,7 +484,7 @@ __all__ = ["Chunk", "Document", "Evidence", "Run", "Step", "SubQuestion"]
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func
+from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -656,8 +687,8 @@ def test_single_char_kept():
     assert tokenize("A") == ["a"]
 
 
-def test_punctuation_and_space_removed():
-    assert tokenize("RAG，是 检索！") == ["ra", "ag", "是检", "检索"]
+def test_punctuation_and_space_act_as_separators():
+    assert tokenize("RAG，是 检索！") == ["ra", "ag", "是", "检索"]
 
 
 def test_empty_text():
