@@ -62,7 +62,7 @@ class BM25Index:
                 denom = freq + self.k1 * (1 - self.b + self.b * length / (self._avgdl or 1.0))
                 score += idf * freq * (self.k1 + 1) / denom
             if score > 0:
-                scored.append((index, round(score, 4)))
+                scored.append((index, score))
         scored.sort(key=lambda item: (-item[1], self._chunks[item[0]].chunk_id))
         return [(self._chunks[index], score) for index, score in scored[:top_k]]
 
