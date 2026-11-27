@@ -74,6 +74,7 @@
 - Create: `multi-agent-research/backend/app/config.py`
 - Create: `multi-agent-research/backend/app/database.py`
 - Create: `multi-agent-research/backend/tests/__init__.py`
+- Create: `multi-agent-research/backend/tests/conftest.py`
 - Test: `multi-agent-research/backend/tests/test_config.py`
 
 - [ ] **Step 1: 建目录与依赖文件**
@@ -128,10 +129,40 @@ data/
 
 - [ ] **Step 2: 写失败测试**
 
+`backend/tests/conftest.py`（在导入任何 app 模块之前隔离真实 .env 与相关环境变量，保证测试离线且不受本地配置干扰）：
+
+```python
+import os
+from unittest.mock import patch
+
+from pydantic_settings.sources import DotEnvSettingsSource
+
+_ENV_KEYS = (
+    "DEEPSEEK_API_KEY",
+    "DEEPSEEK_BASE_URL",
+    "DEEPSEEK_MODEL",
+    "CHUNK_SIZE",
+    "CHUNK_OVERLAP",
+    "RESEARCH_TOP_K",
+    "MAX_UPLOAD_MB",
+    "LLM_TIMEOUT",
+    "DATABASE_URL",
+)
+
+_saved_env = {key: os.environ.pop(key) for key in _ENV_KEYS if key in os.environ}
+try:
+    # 屏蔽 dotenv 读取，使生产单例以纯默认值构造，不受本地 .env 影响
+    with patch.object(DotEnvSettingsSource, "_read_env_files", return_value={}):
+        import app.config  # noqa: F401
+finally:
+    os.environ.update(_saved_env)
+```
+
 `backend/tests/test_config.py`：
 
 ```python
 from app.config import settings
+from app.database import dispose_engine, get_engine
 
 
 def test_settings_defaults():
@@ -145,6 +176,17 @@ def test_settings_defaults():
 def test_database_url_is_async_sqlite():
     assert settings.DATABASE_URL.startswith("sqlite+aiosqlite:///")
     assert settings.DATABASE_URL.endswith("app.db")
+
+
+async def test_get_engine_creates_missing_data_dir(tmp_path, monkeypatch):
+    """data/ 被 .gitignore 忽略，全新检出时必须自动创建，否则连库报 unable to open database file。"""
+    target = tmp_path / "data" / "app.db"
+    monkeypatch.setattr(settings, "DATABASE_URL", f"sqlite+aiosqlite:///{target.as_posix()}")
+    try:
+        get_engine()
+        assert target.parent.is_dir()
+    finally:
+        await dispose_engine()
 ```
 
 - [ ] **Step 3: 运行测试确认失败**
@@ -200,7 +242,10 @@ settings = Settings()
 `backend/app/database.py`：
 
 ```python
+from pathlib import Path
+
 from sqlalchemy import event
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -222,9 +267,17 @@ def _set_sqlite_pragma(dbapi_connection, _record) -> None:
     cursor.close()
 
 
+def _ensure_sqlite_dir() -> None:
+    """文件型 SQLite 的父目录必须存在，否则连接时报 unable to open database file。"""
+    url = make_url(settings.DATABASE_URL)
+    if url.get_backend_name() == "sqlite" and url.database not in (None, "", ":memory:"):
+        Path(url.database).parent.mkdir(parents=True, exist_ok=True)
+
+
 def get_engine():
     global _engine
     if _engine is None:
+        _ensure_sqlite_dir()
         _engine = create_async_engine(settings.DATABASE_URL)
         event.listen(_engine.sync_engine, "connect", _set_sqlite_pragma)
     return _engine
@@ -243,16 +296,19 @@ async def get_db():
 
 
 def reset_engine() -> None:
-    global _engine, _session_factory
-    _engine = None
+    """仅允许在引擎已释放时重置；存在连接池时必须先 await dispose_engine()，否则会泄漏连接。"""
+    global _session_factory
+    if _engine is not None:
+        raise RuntimeError("请先 await dispose_engine() 再 reset_engine()")
     _session_factory = None
 
 
 async def dispose_engine() -> None:
-    global _engine
+    global _engine, _session_factory
     if _engine is not None:
         await _engine.dispose()
-    reset_engine()
+    _engine = None
+    _session_factory = None
 ```
 
 `backend/tests/__init__.py`：空文件。
@@ -263,13 +319,13 @@ async def dispose_engine() -> None:
 .\venv\Scripts\python -m pytest tests\test_config.py -v
 ```
 
-预期：`2 passed`。
+预期：`3 passed`。
 
 - [ ] **Step 6: 提交**
 
 ```powershell
 cd D:\StudyProjects\ai-practice
-git add multi-agent-research/backend/requirements.txt multi-agent-research/backend/pytest.ini multi-agent-research/backend/.env.example multi-agent-research/backend/.gitignore multi-agent-research/backend/app/__init__.py multi-agent-research/backend/app/config.py multi-agent-research/backend/app/database.py multi-agent-research/backend/tests/__init__.py multi-agent-research/backend/tests/test_config.py
+git add multi-agent-research/backend/requirements.txt multi-agent-research/backend/pytest.ini multi-agent-research/backend/.env.example multi-agent-research/backend/.gitignore multi-agent-research/backend/app/__init__.py multi-agent-research/backend/app/config.py multi-agent-research/backend/app/database.py multi-agent-research/backend/tests/__init__.py multi-agent-research/backend/tests/conftest.py multi-agent-research/backend/tests/test_config.py
 git commit -m "feat(multi-agent-research): 后端骨架与配置"
 ```
 
@@ -280,31 +336,23 @@ git commit -m "feat(multi-agent-research): 后端骨架与配置"
 **Files:**
 - Create: `multi-agent-research/backend/app/models/__init__.py`
 - Create: `multi-agent-research/backend/app/models/content.py`
-- Create: `multi-agent-research/backend/tests/conftest.py`
+- Modify: `multi-agent-research/backend/tests/conftest.py`（追加数据库夹具）
 - Test: `multi-agent-research/backend/tests/test_models.py`
 
 - [ ] **Step 1: 写失败测试**
 
-`backend/tests/conftest.py`：
+在 `backend/tests/conftest.py` 末尾追加（`import pytest_asyncio`、`from app import database`、`from app.config import settings` 三条 import 移到文件顶部）：
 
 ```python
-import pytest_asyncio
-
-from app import database
-from app.config import settings
-
-
 @pytest_asyncio.fixture
 async def session_factory(tmp_path, monkeypatch):
     url = f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}"
     monkeypatch.setattr(settings, "DATABASE_URL", url)
     await database.dispose_engine()
-    database.reset_engine()
     async with database.get_engine().begin() as conn:
         await conn.run_sync(database.Base.metadata.create_all)
     yield database.get_sessionmaker()
     await database.dispose_engine()
-    database.reset_engine()
 
 
 @pytest_asyncio.fixture
