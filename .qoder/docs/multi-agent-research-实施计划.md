@@ -691,6 +691,11 @@ def test_punctuation_and_space_act_as_separators():
     assert tokenize("RAG，是 检索！") == ["ra", "ag", "是", "检索"]
 
 
+def test_fullwidth_characters_normalized():
+    assert tokenize("２０２４") == ["20", "02", "24"]
+    assert tokenize("ＡＩ") == ["ai"]
+
+
 def test_empty_text():
     assert tokenize("！！ ") == []
 ```
@@ -743,18 +748,22 @@ class TextChunker:
         return pieces
 ```
 
+> 约定：`Piece.start`/`end` 是原文窗口边界，`text` 是窗口去空白后的内容，因此 `end - start` 可能大于 `len(text)`。Task 5 落库时 `position` 必须用 `enumerate(pieces)` 的顺序，不能用窗口序号（纯空白窗口会被丢弃，否则撞 `uq_chunk_position` 唯一约束）。
+
 `backend/app/retrieval/tokenizer.py`：
 
 ```python
 import re
+import unicodedata
 
 _SEGMENT = re.compile(r"[0-9a-z\u4e00-\u9fff]+")
 
 
 def tokenize(text: str) -> list[str]:
-    """按非字母数字汉字切段，段内取相邻 2-gram；单字段保留自身。"""
+    """先 NFKC 归一化全角字符，再按非字母数字汉字切段，段内取相邻 2-gram；单字段保留自身。"""
     tokens: list[str] = []
-    for segment in _SEGMENT.findall(text.lower()):
+    normalized = unicodedata.normalize("NFKC", text).lower()
+    for segment in _SEGMENT.findall(normalized):
         if len(segment) == 1:
             tokens.append(segment)
         else:
@@ -768,7 +777,7 @@ def tokenize(text: str) -> list[str]:
 .\venv\Scripts\python -m pytest tests\test_chunker.py tests\test_tokenizer.py -v
 ```
 
-预期：`8 passed`。
+预期：`9 passed`。
 
 - [ ] **Step 5: 提交**
 
