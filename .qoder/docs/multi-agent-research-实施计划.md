@@ -810,11 +810,12 @@ def _chunk(chunk_id: str, text: str, page: int | None = None) -> IndexedChunk:
 
 
 def test_ranking_prefers_more_term_hits():
+    # 三篇 token 数均为 7（avgdl=7），排除 b=0.75 长度归一化干扰；c1 检索词频 2 > c3 的 1
     index = BM25Index()
     index.build([
-        _chunk("c1", "检索增强生成把检索与大模型生成结合起来"),
+        _chunk("c1", "检索增强生成检索"),
         _chunk("c2", "本文讨论天气预报"),
-        _chunk("c3", "检索增强生成需要向量检索"),
+        _chunk("c3", "检索增强生成天气"),
     ])
     results = index.search("检索增强生成", 5)
     assert [hit.chunk_id for hit, _ in results][:2] == ["c1", "c3"]
