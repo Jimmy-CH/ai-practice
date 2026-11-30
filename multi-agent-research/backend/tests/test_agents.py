@@ -96,3 +96,34 @@ async def test_analyst_requires_points():
     llm = FakeLLM({"ROLE=analyst": '{"points": []}'})
     with pytest.raises(AgentOutputError):
         await Analyst(llm).analyze("q", [{"rank": 1, "text": "证据"}])
+
+
+from app.agents.reviewer import Reviewer
+from app.agents.writer import Writer
+
+
+async def test_writer_requires_citation():
+    llm = FakeLLM({"ROLE=writer": "这是一篇没有任何引用的报告。"})
+    with pytest.raises(AgentOutputError):
+        await Writer(llm).write("主题", [{"text": "要点"}], [{"rank": 1, "filename": "a.txt"}])
+
+
+async def test_writer_returns_markdown():
+    llm = FakeLLM({"ROLE=writer": "# 报告\n\nRAG 结合检索与生成 [1]。"})
+    report = await Writer(llm).write("主题", [{"text": "要点"}], [{"rank": 1, "filename": "a.txt"}])
+    assert report.startswith("# 报告")
+
+
+async def test_reviewer_accepts_empty_issues():
+    llm = FakeLLM({"ROLE=reviewer": '{"issues": [], "summary": "未发现问题"}'})
+    result = await Reviewer(llm).review("报告 [1]", [{"rank": 1, "filename": "a.txt"}])
+    assert result.issues == []
+    assert result.summary == "未发现问题"
+
+
+async def test_reviewer_rejects_unknown_severity():
+    llm = FakeLLM({
+        "ROLE=reviewer": '{"issues": [{"severity": "fatal", "claim": "x", "problem": "y", "suggestion": "z"}], "summary": ""}'
+    })
+    with pytest.raises(AgentOutputError):
+        await Reviewer(llm).review("报告 [1]", [{"rank": 1, "filename": "a.txt"}])
