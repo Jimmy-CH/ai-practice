@@ -127,3 +127,16 @@ async def test_reviewer_rejects_unknown_severity():
     })
     with pytest.raises(AgentOutputError):
         await Reviewer(llm).review("报告 [1]", [{"rank": 1, "filename": "a.txt"}])
+
+
+@pytest.mark.parametrize("severity_json", ["[]", "{}"])
+async def test_reviewer_rejects_non_string_severity(severity_json):
+    """severity 是数组/对象时不可哈希，必须仍走 AgentOutputError 而不是 TypeError。"""
+    payload = (
+        '{"issues": [{"severity": ' + severity_json + ', "claim": "x", "problem": "y", '
+        '"suggestion": "z"}], "summary": ""}'
+    )
+    llm = FakeLLM({"ROLE=reviewer": payload})
+    with pytest.raises(AgentOutputError):
+        await Reviewer(llm).review("报告 [1]", [{"rank": 1, "filename": "a.txt"}])
+    assert len(llm.calls) == 2

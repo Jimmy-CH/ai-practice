@@ -33,7 +33,7 @@ def _validate(data: Any) -> ReviewResult:
         if not isinstance(item, dict):
             raise AgentOutputError("问题项必须是对象")
         severity = item.get("severity")
-        if severity not in SEVERITIES:
+        if not isinstance(severity, str) or severity not in SEVERITIES:
             raise AgentOutputError("severity 必须是 high/medium/low")
         issues.append(
             ReviewIssue(
