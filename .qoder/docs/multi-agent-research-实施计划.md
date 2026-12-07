@@ -1858,6 +1858,19 @@ async def test_reviewer_rejects_unknown_severity():
     })
     with pytest.raises(AgentOutputError):
         await Reviewer(llm).review("报告 [1]", [{"rank": 1, "filename": "a.txt"}])
+
+
+@pytest.mark.parametrize("severity_json", ["[]", "{}"])
+async def test_reviewer_rejects_non_string_severity(severity_json):
+    """severity 是数组/对象时不可哈希，必须仍走 AgentOutputError 而不是 TypeError。"""
+    payload = (
+        '{"issues": [{"severity": ' + severity_json + ', "claim": "x", "problem": "y", '
+        '"suggestion": "z"}], "summary": ""}'
+    )
+    llm = FakeLLM({"ROLE=reviewer": payload})
+    with pytest.raises(AgentOutputError):
+        await Reviewer(llm).review("报告 [1]", [{"rank": 1, "filename": "a.txt"}])
+    assert len(llm.calls) == 2
 ```
 
 - [ ] **Step 2: 运行测试确认失败**
@@ -1937,7 +1950,7 @@ def _validate(data: Any) -> ReviewResult:
         if not isinstance(item, dict):
             raise AgentOutputError("问题项必须是对象")
         severity = item.get("severity")
-        if severity not in SEVERITIES:
+        if not isinstance(severity, str) or severity not in SEVERITIES:
             raise AgentOutputError("severity 必须是 high/medium/low")
         issues.append(
             ReviewIssue(
@@ -1965,7 +1978,7 @@ class Reviewer:
 .\venv\Scripts\python -m pytest tests\test_agents.py -v
 ```
 
-预期：`13 passed`。
+预期：`15 passed`（13 + 2 个 parametrize 用例）。
 
 - [ ] **Step 5: 提交**
 
