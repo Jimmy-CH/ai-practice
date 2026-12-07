@@ -301,4 +301,5 @@ class Runner:
             run.finished_at = utcnow()
             await session.commit()
         await self._bus.publish(run_id, "run", {"status": "failed", "error_code": code})
+        await self._bus.publish(run_id, "error", {"code": code, "message": message})
         await self._bus.publish(run_id, "done", {"status": "failed"})

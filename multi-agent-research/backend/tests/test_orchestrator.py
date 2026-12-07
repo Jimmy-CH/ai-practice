@@ -134,3 +134,22 @@ async def test_bad_json_marks_run_failed(session_factory):
         run = await session.get(Run, run_id)
     assert run.status == "failed"
     assert run.error_code == "llm_bad_json"
+
+
+async def test_failure_publishes_error_event(session_factory):
+    run_id = await _create_run(session_factory)
+    bus = EventBus()
+    queue = bus.subscribe(run_id)
+    runner = Runner(
+        session_factory=session_factory,
+        bus=bus,
+        retriever=StaticRetriever({}),
+        llm=FakeLLM({"ROLE=planner": "not json"}),
+    )
+    runner.start_planning(run_id)
+    await _wait_idle(runner)
+
+    names = []
+    while not queue.empty():
+        names.append(queue.get_nowait().name)
+    assert names[-2:] == ["error", "done"]

@@ -69,19 +69,17 @@ async def list_runs(session: AsyncSession = Depends(get_db)):
     return [RunSummary.model_validate(row) for row in rows]
 
 
-@router.get("/{run_id}", response_model=RunDetail)
-async def get_run(run_id: str, session: AsyncSession = Depends(get_db)):
-    run = await _load_run(session, run_id)
+async def build_run_detail(session: AsyncSession, run: Run) -> RunDetail:
     questions = (
         await session.execute(
-            select(SubQuestion).where(SubQuestion.run_id == run_id).order_by(SubQuestion.position)
+            select(SubQuestion).where(SubQuestion.run_id == run.id).order_by(SubQuestion.position)
         )
     ).scalars().all()
     steps = (
-        await session.execute(select(Step).where(Step.run_id == run_id).order_by(Step.position))
+        await session.execute(select(Step).where(Step.run_id == run.id).order_by(Step.position))
     ).scalars().all()
     evidence = (
-        await session.execute(select(Evidence).where(Evidence.run_id == run_id).order_by(Evidence.rank))
+        await session.execute(select(Evidence).where(Evidence.run_id == run.id).order_by(Evidence.rank))
     ).scalars().all()
     summary = RunSummary.model_validate(run)
     return RunDetail(
@@ -93,6 +91,12 @@ async def get_run(run_id: str, session: AsyncSession = Depends(get_db)):
         steps=[StepOut.model_validate(row) for row in steps],
         evidence=[EvidenceOut.model_validate(row) for row in evidence],
     )
+
+
+@router.get("/{run_id}", response_model=RunDetail)
+async def get_run(run_id: str, session: AsyncSession = Depends(get_db)):
+    run = await _load_run(session, run_id)
+    return await build_run_detail(session, run)
 
 
 @router.put("/{run_id}/outline", response_model=list[SubQuestionOut])
