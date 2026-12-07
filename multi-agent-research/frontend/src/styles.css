@@ -1,0 +1,172 @@
+:root {
+  --panel-bg: #f7f8fa;
+  --border: #e4e7ed;
+  --muted: #909399;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+  color: #303133;
+  background: #fff;
+}
+
+.workbench {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 1280px;
+}
+
+.workbench__header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.workbench__header h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.workbench__subtitle {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.workbench__body {
+  display: grid;
+  grid-template-columns: 320px 360px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px 16px;
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.column--detail {
+  padding: 0;
+  border-right: none;
+}
+
+.column__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.column__header h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.column__count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.column__scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.doc-list,
+.run-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+
+.doc-list__item:hover {
+  background: var(--panel-bg);
+}
+
+.doc-list__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.doc-list__name {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-list__meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.run-create {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.run-create__hint {
+  margin: 0;
+  font-size: 12px;
+  color: #e6a23c;
+}
+
+.run-list__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.run-list__item:hover {
+  background: var(--panel-bg);
+}
+
+.run-list__item--active {
+  border-color: #409eff;
+  background: #ecf5ff;
+}
+
+.run-list__topic {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.run-list__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
