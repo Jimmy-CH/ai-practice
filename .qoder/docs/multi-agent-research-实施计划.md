@@ -2241,12 +2241,15 @@ def _runner(session_factory, llm=None, retriever=None) -> Runner:
     )
 
 
-async def _wait_idle(runner: Runner) -> None:
-    for _ in range(200):
-        if not runner.is_busy():
-            return
+async def _wait_idle(runner: Runner, timeout: float = 5.0) -> None:
+    """按截止时间等待，而不是固定轮询次数：Windows 下 sleep(0.01) 可能提前返回，
+    固定次数会在 1 秒内耗尽，使慢机器上的完整流水线误判超时。"""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while runner.is_busy():
+        if loop.time() > deadline:
+            raise AssertionError("orchestrator did not finish in time")
         await asyncio.sleep(0.01)
-    raise AssertionError("orchestrator did not finish in time")
 
 
 async def _create_run(session_factory, topic: str = "RAG 调研") -> str:
