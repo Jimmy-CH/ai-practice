@@ -11,6 +11,7 @@ AI 全栈实践项目集合，涵盖从基础 AI 对话、数据分析 Agent、R
 | [ai-chat-lite](#8-ai-chat-lite) | 原生前端轻量对话版 | FastAPI + httpx 流式消费 + 原生 HTML/JS + 后台流任务 |
 | [ai-stream-demo](#9-ai-stream-demo) | 流式接口封装与避坑实践 | FastAPI + StreamingResponse + OpenAI SDK + SSE 分块传输 |
 | [local-pdf-rag](#10-local-pdf-rag) | 本地 PDF 文档问答（RAG 基础版） | FastAPI + pypdf + Ollama BGE-M3 + Qwen2.5 3B + JSON 索引 |
+| [multi-agent-research](#11-multi-agent-research) | 多 Agent 调研报告编排 | 自研状态机 + 大纲人工确认 + BM25 检索 + SSE 轨迹 |
 | [data-agent](#3-data-agent) | 数据分析 Agent | LangChain ReAct Agent + SQL 工具 + RBAC 权限 |
 | [rag-knowledge-base](#4-rag-knowledge-base) | RAG 知识库问答 | ChromaDB 向量检索 + 语义缓存 + 可观测性 |
 | [doc-release](#5-doc-release) | 发布文档自动生成（释文） | 五步异步流水线 + SSE + tree-sitter AST + 星语 LLM |
@@ -231,6 +232,25 @@ local-pdf-rag/
 
 ---
 
+## 11. multi-agent-research
+
+> 本地资料库驱动的多 Agent 调研报告系统：Planner 拆解子问题 → 人工确认大纲 → 检索/分析/写作/核查四阶段执行 → 带引用 Markdown 报告，全过程 SSE 实时推送。
+
+**核心能力：**
+- **五个固定角色**：Planner 输出 1–8 个子问题，Researcher 逐题 BM25 检索，Analyst 提炼带证据编号的要点，Writer 产出带 `[n]` 引用的报告，Reviewer 核查引用与断言
+- **唯一人工暂停点**：`awaiting_outline` 状态下可增删改子问题再恢复，其余阶段全自动
+- **可恢复状态机**：十个状态 + 转移守卫，全局单执行位，重启把未完成的 run 置 `failed(interrupted)`，刷新页面靠快照重建
+- **离线可测检索**：中文 2-gram 分词 + BM25，零外部依赖，测试不触网
+- **可溯源报告**：run 内证据全局编号 1..M，下载 Markdown 并附证据表（文档 / 页码 / 分数 / 摘要）
+
+```
+multi-agent-research/
+├── backend/     # FastAPI + SQLAlchemy async + SQLite + BM25 + DeepSeek
+└── frontend/    # Vue 3 + Element Plus 三列工作台（资料库 / 任务 / 详情）
+```
+
+---
+
 ## 快速开始
 
 ### 环境要求
@@ -306,6 +326,9 @@ ai-practice/
 ├── local-pdf-rag/           # ⑩ 本地 PDF 文档问答（RAG 基础版）
 │   ├── backend/             #   FastAPI + pypdf + Ollama + JSON 索引
 │   └── frontend/            #   原生 HTML（上传 + 提问 + 来源）
+├── multi-agent-research/    # ⑪ 多 Agent 调研报告编排
+│   ├── backend/             #   自研状态机 + BM25 检索 + DeepSeek + SSE
+│   └── frontend/            #   Vue 3 + Element Plus 三列工作台
 ├── docs/superpowers/        # 设计与实施文档（specs / plans）
 └── demo-app.html            # 释文 DocRelease 交互演示页
 ```
@@ -329,6 +352,7 @@ ai-chat-demo ──→ ai-chat ──→ data-agent ──→ rag-knowledge-base
 8. **ai-chat-lite**：不借框架手写 SSE 解析、打字机渲染、停止生成与断点续传，理解流式链路的每一处细节
 9. **ai-stream-demo**：把 OpenAI SDK 流式调用封装成标准 SSE，掌握 StreamingResponse、chunked 传输、CORS 预检与 finally 收尾哨兵
 10. **local-pdf-rag**：从零实现 RAG 基础闭环，掌握 PDF 解析、字符滑窗切分、BGE-M3 向量化、余弦检索与本地 Ollama 生成
+11. **multi-agent-research**：把单链 RAG 拆成多角色协作，掌握状态机编排、人工暂停点、证据编号与 SSE 轨迹推送
 
 ## License
 
