@@ -44,3 +44,44 @@ async def session_factory(tmp_path, monkeypatch):
 async def db_session(session_factory):
     async with session_factory() as session:
         yield session
+
+
+from contextlib import asynccontextmanager  # noqa: E402
+
+import httpx  # noqa: E402
+
+from app.main import create_app  # noqa: E402
+from app.services.llm import FakeLLM  # noqa: E402
+
+DEFAULT_RESPONSES = {
+    "ROLE=planner": '{"sub_questions": ["什么是 RAG", "BM25 如何工作"], "rationale": "先定义再方法"}',
+    "ROLE=analyst": '{"points": [{"text": "RAG 结合检索与生成", "evidence": [1]}]}',
+    "ROLE=writer": "# 调研报告\n\nRAG 结合检索与生成 [1]。",
+    "ROLE=reviewer": '{"issues": [], "summary": "未发现问题"}',
+}
+
+
+def _make_app(delay: float = 0.0):
+    return create_app(llm=FakeLLM(DEFAULT_RESPONSES, delay=delay))
+
+
+@asynccontextmanager
+async def _make_client(app):
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as http:
+            yield http
+
+
+@pytest_asyncio.fixture
+async def client(session_factory):
+    """默认 client：FakeLLM 无延迟，用于终态断言与 CRUD。"""
+    async with _make_client(_make_app()) as http:
+        yield http
+
+
+@pytest_asyncio.fixture
+async def slow_client(session_factory):
+    """慢速 client：用于「执行中」守卫断言。"""
+    async with _make_client(_make_app(delay=0.2)) as http:
+        yield http
