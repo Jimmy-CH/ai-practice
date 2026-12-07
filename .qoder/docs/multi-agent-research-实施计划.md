@@ -4776,7 +4776,7 @@ onBeforeUnmount(() => {
           <section v-if="detail.status === 'awaiting_outline'" class="detail__block">
             <h3>子问题大纲（{{ outline.length }} / 8）</h3>
             <ul class="outline">
-              <li v-for="(item, index) in outline" :key="index" class="outline__row">
+              <li v-for="(_, index) in outline" :key="index" class="outline__row">
                 <span class="outline__index">{{ index + 1 }}</span>
                 <el-input v-model="outline[index]" maxlength="200" />
                 <el-button link :disabled="index === 0" @click="move(index, -1)">上移</el-button>

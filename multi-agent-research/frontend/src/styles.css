@@ -170,3 +170,149 @@ body {
   font-size: 12px;
   color: var(--muted);
 }
+
+.detail__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.detail__titles h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.detail__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.detail__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.detail__alert {
+  margin: 12px 20px 0;
+}
+
+.detail__scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.detail__body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 20px 32px;
+}
+
+.detail__block h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.outline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.outline__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.outline__index {
+  width: 20px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.outline__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.step__time {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.step__detail {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #606266;
+}
+
+.step__error {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #f56c6c;
+}
+
+.report {
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.report h1,
+.report h2,
+.report h3 {
+  margin: 16px 0 8px;
+}
+
+.report h1:first-child {
+  margin-top: 0;
+}
+
+.report p {
+  margin: 8px 0;
+}
+
+.report code {
+  padding: 1px 4px;
+  background: var(--panel-bg);
+  border-radius: 3px;
+}
+
+.report blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+  color: #606266;
+}
+
+.review {
+  margin-bottom: 8px;
+}
+
+.review__empty {
+  margin: 0;
+  font-size: 13px;
+  color: #67c23a;
+}

@@ -7,14 +7,21 @@
     <main class="workbench__body">
       <DocumentPanel />
       <RunListPanel />
-      <section class="column column--detail">
-        <el-empty description="在中间栏选择或新建一个调研" />
-      </section>
+      <RunDetailPanel />
     </main>
   </div>
 </template>
 
 <script setup lang="ts">
+import { onBeforeUnmount } from 'vue'
 import DocumentPanel from './components/DocumentPanel.vue'
 import RunListPanel from './components/RunListPanel.vue'
+import RunDetailPanel from './components/RunDetailPanel.vue'
+import { useRunsStore } from './stores/runs'
+
+const runs = useRunsStore()
+
+onBeforeUnmount(() => {
+  runs.disconnect()
+})
 </script>
