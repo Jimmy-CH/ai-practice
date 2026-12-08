@@ -8,6 +8,10 @@ AI 全栈实践项目集合，涵盖从基础 AI 对话、数据分析 Agent、R
 |--------|------|----------|
 | [ai-chat-demo](#1-ai-chat-demo) | AI 对话演示版 | FastAPI + Vue 3 + DeepSeek SSE 流式对话 |
 | [ai-chat](#2-ai-chat) | AI 对话完整版 | 用户认证 + JWT + SSE 断点续传 + 全异步架构 |
+| [ai-chat-lite](#8-ai-chat-lite) | 原生前端轻量对话版 | FastAPI + httpx 流式消费 + 原生 HTML/JS + 后台流任务 |
+| [ai-stream-demo](#9-ai-stream-demo) | 流式接口封装与避坑实践 | FastAPI + StreamingResponse + OpenAI SDK + SSE 分块传输 |
+| [local-pdf-rag](#10-local-pdf-rag) | 本地 PDF 文档问答（RAG 基础版） | FastAPI + pypdf + Ollama BGE-M3 + Qwen2.5 3B + JSON 索引 |
+| [multi-agent-research](#11-multi-agent-research) | 多 Agent 调研报告编排 | 自研状态机 + 大纲人工确认 + BM25 检索 + SSE 轨迹 |
 | [data-agent](#3-data-agent) | 数据分析 Agent | LangChain ReAct Agent + SQL 工具 + RBAC 权限 |
 | [rag-knowledge-base](#4-rag-knowledge-base) | RAG 知识库问答 | ChromaDB 向量检索 + 语义缓存 + 可观测性 |
 | [doc-release](#5-doc-release) | 发布文档自动生成（释文） | 五步异步流水线 + SSE + tree-sitter AST + 星语 LLM |
@@ -16,9 +20,9 @@ AI 全栈实践项目集合，涵盖从基础 AI 对话、数据分析 Agent、R
 
 ## 技术栈
 
-**后端：** Python 3.11+ · FastAPI · SQLAlchemy 2.0 (Async) · LangChain · ChromaDB · Redis · SQLite · python-docx · python-pptx · DeepSeek / 星语（Xingyu）LLM · OpenAI Embedding
+**后端：** Python 3.11+ · FastAPI · SQLAlchemy 2.0 (Async) · LangChain · ChromaDB · Redis · SQLite · python-docx · python-pptx · DeepSeek / 星语（Xingyu）LLM · OpenAI Embedding · Ollama（BGE-M3 / Qwen2.5） · pypdf
 
-**前端：** Vue 3 · TypeScript · Vite · Pinia · Vue Router · Element Plus · Axios · Playwright（E2E）
+**前端：** Vue 3 · TypeScript · Vite · Pinia · Vue Router · Element Plus · Axios · Playwright（E2E）· 原生 HTML/JS（ai-chat-lite，零框架零构建）
 
 **基础设施：** Docker Compose · Prometheus · Grafana
 
@@ -166,6 +170,87 @@ ai-material-generator/
 
 ---
 
+## 8. ai-chat-lite
+
+> 不依赖任何前端框架的流式对话系统：后端用 httpx 逐行消费上游 SSE，前端用原生 HTML/JS 手写 SSE 解析与打字机渲染，单端口同源部署。
+
+**核心能力：**
+- **后台流任务**：`/messages/{id}/stream` 只负责订阅，上游消费在 `asyncio.Task` 中独立进行；断线只退订不打断生成，重连用 `resume_from` 回放缺失片段
+- **停止与落库**：`POST /messages/{id}/stop` 取消任务，部分内容立即落库，前端收到 `done(status=stopped)`
+- **错误不泄漏**：所有上游异常在异步生成器内部收敛为 `error` 事件（`upstream_http` / `upstream_parse` / `upstream_network` / `timeout` / `internal`），不会白屏
+- **多会话**：侧边栏新建 / 切换 / 删除，首条消息自动生成会话标题
+- **上下文裁剪**：只回传最近 N 条已完成消息，避免 prompt 无界增长
+- **零依赖前端**：单页原生 SPA，自带轻量 Markdown 渲染（先转义再排版），支持停止生成、断线退避重连、60s 静默看门狗
+- **测试**：pytest 覆盖认证、会话 CRUD、httpx 流式解析、流任务状态机与 SSE 接口
+
+```
+ai-chat-lite/
+├── backend/     # FastAPI + httpx 流式 + 后台任务 + JWT + SQLite
+└── frontend/    # 原生 HTML/JS/CSS（FastAPI StaticFiles 托管）
+```
+
+---
+
+## 9. ai-stream-demo
+
+> 把大模型 API 封装成「水龙头」式的流式接口：FastAPI `StreamingResponse` + 异步生成器逐 token 推送 SSE，`finally` 必发 `[DONE]`，前端用原生流逐块消费。
+
+**核心能力：**
+- **标准 SSE 线格式**：每个 token 一条 `data: {"choices":[{"delta":{"content":"..."}}]}`，末尾 `data: [DONE]`
+- **finally 哨兵**：正常结束与上游异常都在 `finally` 补 `[DONE]`，前端不会卡在「生成中」
+- **异常收敛**：流内错误转成 `error` 事件；流开始前校验 Key，配置错误返回普通 JSON 500
+- **CORS 实战**：前端独立跑在 `:5500`，真实触发预检；精确允许源而非通配符
+- **避坑教学**：注释标注 GZip 攒包、吞取消、Content-Length、按字节切 JSON 等 8 个坑位
+- **测试**：pytest 覆盖健康检查、CORS 预检、正常流、上游异常仍发 `[DONE]`、缺 Key 校验
+
+```
+ai-stream-demo/
+├── backend/     # 单文件 FastAPI + OpenAI SDK 流式 + pytest
+└── frontend/    # 原生 HTML/JS（fetch + ReadableStream）
+```
+
+---
+
+## 10. local-pdf-rag
+
+> 本地 PDF 文档问答 RAG 基础版：pypdf 逐页解析 → 800/100 滑窗切分 → Ollama BGE-M3 向量化 → JSON 索引 → 余弦 Top-4 → Qwen2.5 3B 生成，答案带来源。
+
+**核心能力：**
+- **完整闭环**：上传 PDF → 逐页提取 → 切分 → 向量化 → 本地 JSON 存储 → 余弦检索 → 生成，每一步都可单独测试
+- **切分口径**：默认 800 字符、相邻片段重叠 100 字符，按页切分不跨页，避免语义截断与跨页污染
+- **本地推理**：Ollama 同时承载 BGE-M3 Embedding 与 Qwen2.5 3B 生成；未安装 Ollama 时可用自带假服务跑通全链路
+- **可迁移存储**：`VectorStore` 协议隔离 JSON 实现，后续可替换 Redis（会话缓存）与 PostgreSQL/pgvector（业务状态）
+- **可解释答案**：返回 Top-4 来源片段，含文件名、页码、余弦分数与摘要
+- **测试**：pytest 覆盖切分、余弦、JSON 存储、PDF 解析、Ollama 客户端、RAG 编排与 API
+
+```
+local-pdf-rag/
+├── backend/     # FastAPI + pypdf + httpx(Ollama) + JSON 索引 + pytest
+│   └── scripts/ # 假 Ollama 服务（无本地模型时联调）
+└── frontend/    # 原生 HTML/JS（上传 + 文档列表 + 提问 + 来源）
+```
+
+---
+
+## 11. multi-agent-research
+
+> 本地资料库驱动的多 Agent 调研报告系统：Planner 拆解子问题 → 人工确认大纲 → 检索/分析/写作/核查四阶段执行 → 带引用 Markdown 报告，全过程 SSE 实时推送。
+
+**核心能力：**
+- **五个固定角色**：Planner 输出 1–8 个子问题，Researcher 逐题 BM25 检索，Analyst 提炼带证据编号的要点，Writer 产出带 `[n]` 引用的报告，Reviewer 核查引用与断言
+- **唯一人工暂停点**：`awaiting_outline` 状态下可增删改子问题再恢复，其余阶段全自动
+- **可恢复状态机**：十个状态 + 转移守卫，全局单执行位，重启把未完成的 run 置 `failed(interrupted)`，刷新页面靠快照重建
+- **离线可测检索**：中文 2-gram 分词 + BM25，零外部依赖，测试不触网
+- **可溯源报告**：run 内证据全局编号 1..M，下载 Markdown 并附证据表（文档 / 页码 / 分数 / 摘要）
+
+```
+multi-agent-research/
+├── backend/     # FastAPI + SQLAlchemy async + SQLite + BM25 + DeepSeek
+└── frontend/    # Vue 3 + Element Plus 三列工作台（资料库 / 任务 / 详情）
+```
+
+---
+
 ## 快速开始
 
 ### 环境要求
@@ -174,6 +259,7 @@ ai-material-generator/
 - Node.js 22+ / npm
 - DeepSeek API Key（[申请地址](https://platform.deepseek.com/)）或星语（Xingyu）大模型网关
 - OpenAI API Key（rag-knowledge-base 的 Embedding 用）
+- Ollama（local-pdf-rag 用；未安装时可用 `scripts/fake_ollama.py` 假服务联调）
 
 ### 运行任意子项目
 
@@ -231,6 +317,18 @@ ai-practice/
 │   ├── backend/             #   FastAPI + python-docx/python-pptx + 星语/DeepSeek
 │   ├── frontend/            #   Vue 3 + Element Plus
 │   └── deploy/              #   内网部署脚本
+├── ai-chat-lite/            # ⑧ 原生前端流式对话（轻量版）
+│   ├── backend/             #   FastAPI + httpx 流式 + 后台流任务 + JWT
+│   └── frontend/            #   原生 HTML/JS/CSS（零构建）
+├── ai-stream-demo/          # ⑨ 流式接口封装与避坑实践
+│   ├── backend/             #   单文件 FastAPI + StreamingResponse + OpenAI SDK
+│   └── frontend/            #   原生 HTML（fetch + ReadableStream）
+├── local-pdf-rag/           # ⑩ 本地 PDF 文档问答（RAG 基础版）
+│   ├── backend/             #   FastAPI + pypdf + Ollama + JSON 索引
+│   └── frontend/            #   原生 HTML（上传 + 提问 + 来源）
+├── multi-agent-research/    # ⑪ 多 Agent 调研报告编排
+│   ├── backend/             #   自研状态机 + BM25 检索 + DeepSeek + SSE
+│   └── frontend/            #   Vue 3 + Element Plus 三列工作台
 ├── docs/superpowers/        # 设计与实施文档（specs / plans）
 └── demo-app.html            # 释文 DocRelease 交互演示页
 ```
@@ -251,6 +349,10 @@ ai-chat-demo ──→ ai-chat ──→ data-agent ──→ rag-knowledge-base
 5. **ai-material-generator**：练习业务文档解析、物料生成、审核流与模板化 Office 导出
 6. **content-workbench**：掌握多资料证据约束生成、审核审计与发布闭环
 7. **doc-release**：打通代码变更解析、异步流水线、SSE 进度与确定性文档渲染
+8. **ai-chat-lite**：不借框架手写 SSE 解析、打字机渲染、停止生成与断点续传，理解流式链路的每一处细节
+9. **ai-stream-demo**：把 OpenAI SDK 流式调用封装成标准 SSE，掌握 StreamingResponse、chunked 传输、CORS 预检与 finally 收尾哨兵
+10. **local-pdf-rag**：从零实现 RAG 基础闭环，掌握 PDF 解析、字符滑窗切分、BGE-M3 向量化、余弦检索与本地 Ollama 生成
+11. **multi-agent-research**：把单链 RAG 拆成多角色协作，掌握状态机编排、人工暂停点、证据编号与 SSE 轨迹推送
 
 ## License
 
